@@ -1,0 +1,42 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: cost-watch}
+data:
+  BUDGET_USD: "10"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: cost-watch}
+spec:
+  replicas: 1   # totals live in memory, so keep one pod
+  selector: {matchLabels: {app: cost-watch}}
+  template:
+    metadata: {labels: {app: cost-watch}}
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - name: app
+          image: cost-watch:1.0
+          ports: [{containerPort: 8000}]
+          envFrom: [{configMapRef: {name: cost-watch}}]
+          env:
+            - name: API_KEY
+              valueFrom: {secretKeyRef: {name: cost-watch, key: api-key}}
+          readinessProbe: {httpGet: {path: /healthz, port: 8000}}
+          livenessProbe: {httpGet: {path: /healthz, port: 8000}}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 128Mi}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: cost-watch}
+spec:
+  selector: {app: cost-watch}
+  ports: [{port: 80, targetPort: 8000}]
